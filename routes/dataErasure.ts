@@ -101,15 +101,29 @@ router.post('/', (req: Request<Record<string, unknown>, Record<string, unknown>,
       }
 
       if (req.body.layout) {
-        const filePath: string = path.resolve(req.body.layout).toLowerCase()
-        const isForbiddenFile: boolean = (filePath.includes('ftp') || filePath.includes('ctf.key') || filePath.includes('encryptionkeys'))
-        if (!isForbiddenFile) {
+        const layoutParam = req.body.layout
+        if (typeof layoutParam !== 'string') {
+          next(new Error('Invalid layout parameter'))
+          return
+        }
+
+        const safeDir = path.resolve(__dirname, '../views')
+        const filePath = path.resolve(safeDir, layoutParam)
+
+        // Ensure the path does not traverse outside of safeDir
+        const relativePath = path.relative(safeDir, filePath)
+        const isSafe = relativePath && !relativePath.startsWith('..') && !path.isAbsolute(relativePath)
+
+        const filePathLower = filePath.toLowerCase()
+        const isForbiddenFile = (filePathLower.includes('ftp') || filePathLower.includes('ctf.key') || filePathLower.includes('encryptionkeys'))
+
+        if (isSafe && !isForbiddenFile) {
           res.render('dataErasureResult', {
             ...req.body,
             ...themeVars
           }, (error, html) => {
             if (!html || error) {
-              next(new Error(error.message))
+              next(new Error(error ? error.message : 'Render error'))
             } else {
               const sendlfrResponse: string = html.slice(0, 100) + '......'
               res.send(sendlfrResponse)
